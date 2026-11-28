@@ -264,3 +264,51 @@ def test_auto_seed_on_fresh_empty_db_is_idempotent(tmp_path):
     assert "Aarav Nutrition" in resp.get_data(as_text=True)
 
 
+def test_reset_demo_data_restores_original_state():
+    from app.models import ChangeLog, RosterEntry
+
+    app, client = _make_client()
+    client.post("/api/roster/generate", json={"month": "2026-12", "preserve_locked": False})
+
+    # Mutate state: lock a cell edit & approve Riya Sharma's pending leave
+    with app.app_context():
+        riya = Employee.query.filter_by(name="Riya Sharma").first()
+        riya_id = riya.id
+        riya_leave = Leave.query.filter_by(employee_id=riya_id).first()
+        riya_leave_id = riya_leave.id
+
+    client.post(
+        "/api/roster/cell",
+        json={
+            "month": "2026-12",
+            "employee_id": riya_id,
+            "date": "2026-12-14",
+            "status": "WEEKLY_OFF",
+            "locked": True,
+        },
+    )
+    client.post(f"/admin/leaves/{riya_leave_id}/status", data={"status": "approved"})
+
+    # GET on reset route must not be allowed
+    assert client.get("/admin/reset-demo").status_code == 405
+
+    # POST resets everything, redirects to Company view with flash message
+    resp = client.post("/admin/reset-demo", follow_redirects=True)
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert "Demo data restored" in html
+    assert '<div class="value">35</div>' in html
+    assert "14 / 27" in html
+    assert 'id="kpi-errors">6<' in html
+    assert "(16 raw)" in html
+
+    with app.app_context():
+        assert RosterEntry.query.filter_by(locked=True).count() == 0
+        riya_after = Employee.query.filter_by(name="Riya Sharma").first()
+        lv_after = Leave.query.filter_by(employee_id=riya_after.id).first()
+        assert lv_after is not None and lv_after.status == "pending"
+        assert ChangeLog.query.filter_by(action="RESET_DEMO").count() == 1
+        db.session.remove()
+        db.drop_all()
+
+

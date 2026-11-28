@@ -689,3 +689,17 @@ def update_rules():
     db.session.commit()
     flash("Scheduling rules updated.", "success")
     return _admin_redirect("rules")
+
+
+@bp.route("/admin/reset-demo", methods=["POST"])
+def reset_demo_data():
+    from seed import seed_database
+
+    db.session.remove()
+    db.drop_all()
+    db.create_all()
+    seed_database(reset=False)
+    log_change("2026-12", "RESET_DEMO", "Restored original December 2026 demo data.")
+    db.session.commit()
+    flash("Demo data restored", "success")
+    return redirect(url_for("main.company_view", month="2026-12"))
