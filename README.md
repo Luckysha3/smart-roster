@@ -1,50 +1,56 @@
 # Smart Roster Management System
 
-A constraint-aware monthly roster planning, validation, and conflict-resolution system for CX/operations teams managing 35+ employees across multiple D2C brands, processes, and pods.
+A constraint-aware monthly roster planning, validation, and conflict-resolution tool for CX/operations teams managing 35+ employees across multiple D2C brands, processes, and pods.
 
-- **Live URL:** `https://smart-roster-0ph5.onrender.com`
+- **Live app:** https://smart-roster-0ph5.onrender.com
+- **Repository:** https://github.com/Luckysha3/smart-roster
+
+> **Note for reviewers:** The app runs on a free hosting tier, so the first load after a period of inactivity can take up to a minute. There is no login. To restore the original sample data at any time, go to **Admin & Rules**, scroll to the **Danger zone** at the bottom, and click **Reset demo data**. The starting state is December 2026 with 35 employees, 14 brands, and 6 hard errors (16 raw signals).
 
 ---
 
 ## Features
 
-- **Calendar-Separated Scheduling Engine:** Separates each process's operating calendar (`ALL_365`, `ALL_EXCEPT_HOLIDAYS`, `EXCEPT_SUNDAYS_AND_HOLIDAYS`, plus date/weekday `min_staff_overrides`) from individual employee working schedules.
-- **Deterministic Month-Wide Weekly-Off Optimizer:** Pure-Python Dynamic Programming optimizer (`engine/generator.py`) places weekly offs across all weeks jointly—looking ahead across week boundaries and backward across month boundaries (`prior_working_streak`)—so no employee exceeds 6 consecutive working days unless genuinely forced by mandatory coverage or locked cells.
-- **Honest Conflict Detection & Grouped Coverage Gaps:** `validate()` and `group_issues()` (`engine/validator.py`) aggregate duplicate coverage signals (`NO_COVERAGE`, `UNDER_STAFFED`, `LEAVE_VS_COVERAGE`, `SINGLE_POINT_OF_FAILURE`) by `(brand, process, date)` into unified **Coverage Gap** cards with plain-English causes, while keeping non-coverage alerts separate.
-- **Ranked Backup Recommendations with Live Impact Preview:** `suggest_backups()` (`engine/backups.py`) ranks candidates (no new gaps > same pod > same brand > same process skill > already working > lowest workload) and simulates `validate()` before applying.
-- **Interactive Multi-View UI & Admin CRUD:** Company Grid (with daily gap heatmap), Pod View, Brand Coverage (green/amber/red), Process Staffing, Employee Workload Summary, inline Cell Editor with lock toggles and before/after issue diffing, Draft/Publish workflow, CSV export, Change Log, and full CRUD for Pods, Employees, Brands, Processes, Assignments, Holidays, Leaves, Comp-Offs, and Rules.
-- **Zero-Setup First Boot:** Automatically creates tables and idempotently seeds realistic data (December 2026, 35 employees, 5 pods, 14 brands, with Riya Sharma's Dec 15 leave pending) on first startup if the database is empty.
+- **Operating calendar separated from employee schedule:** Each process has its own calendar (`ALL_365`, `ALL_EXCEPT_HOLIDAYS`, `EXCEPT_SUNDAYS_AND_HOLIDAYS`) plus optional date or weekday `min_staff_overrides`. The calendar says when coverage is required; the roster says who is working.
+- **Month-wide weekly-off optimizer:** A deterministic Dynamic Programming optimizer (`engine/generator.py`) places weekly offs across the whole month. It looks across week boundaries and back into the previous month (`prior_working_streak`), so nobody works more than 6 consecutive days unless mandatory coverage or locked cells force it. In that case the violation is reported with a reason, not hidden.
+- **Honest conflict detection with grouped coverage gaps:** `validate()` and `group_issues()` (`engine/validator.py`) merge duplicate signals (`NO_COVERAGE`, `UNDER_STAFFED`, `LEAVE_VS_COVERAGE`, `SINGLE_POINT_OF_FAILURE`) into one **Coverage Gap** card per (brand, process, date), with plain-English causes. Other alerts stay separate.
+- **Ranked backup suggestions with impact preview:** `suggest_backups()` (`engine/backups.py`) ranks free candidates and simulates the validator before anything is applied.
+- **Multiple views and admin editing:** Company grid with a daily gap row, Pod view, Brand coverage, Process staffing, Employee summary, inline cell editor with lock toggle and before/after issue diff, Draft/Publish status, CSV export, Change Log, and CRUD for pods, employees, brands, processes, assignments, holidays, leaves, comp-offs and rules.
+- **Zero-setup first boot:** On first start with an empty database, the app creates tables and seeds the sample data automatically (idempotent).
+- **Reset demo data:** One button restores the original sample data.
 
 ---
 
 ## Tech Stack & Architecture
 
-- **Backend:** Python 3.12, Flask 3, Flask-SQLAlchemy, SQLAlchemy 2, SQLite (local) / PostgreSQL via `psycopg` (Render/production), `gunicorn` (Linux/Render) or `waitress` (Windows production test).
-- **Frontend:** Jinja2 server-rendered templates + vanilla JavaScript (`app/static/app.js`) + CSS (`app/static/style.css`).
-- **Pure-Python Scheduling Core (`engine/`):** Zero Flask or SQLAlchemy imports (enforced by AST test in `tests/test_models_and_seed.py`).
+- **Backend:** Python 3.12, Flask 3, Flask-SQLAlchemy, SQLAlchemy 2, SQLite locally, PostgreSQL (via `psycopg`) on Render, `gunicorn` in production, `waitress` for production-style testing on Windows.
+- **Frontend:** Jinja2 server-rendered templates, vanilla JavaScript (`app/static/app.js`) and CSS (`app/static/style.css`).
+- **Pure-Python scheduling core (`engine/`):** contains no Flask or SQLAlchemy imports. This is enforced by a test in `tests/test_models_and_seed.py`.
 
 ```text
 smart-roster/
-├── engine/                     # Pure-Python scheduling & validation core (no Flask/DB imports)
-│   ├── types.py                # Domain dataclasses & enums (RosterProblem, Issue, IssueGroup, etc.)
-│   ├── coverage.py             # Operating calendar, min_staff_overrides & prior_working_streak
-│   ├── validator.py            # Hard/soft validation + group_issues() coverage-gap aggregation
-│   ├── generator.py            # Month-wide DP weekly-off optimizer & coordinate-descent refinement
-│   └── backups.py              # Candidate backup ranking & live validator impact simulation
+├── engine/                     # Pure-Python scheduling and validation core
+│   ├── types.py                # Domain dataclasses and enums
+│   ├── coverage.py             # Operating calendars, min_staff overrides, prior streaks
+│   ├── validator.py            # Hard/soft validation and group_issues()
+│   ├── generator.py            # Month-wide weekly-off optimizer
+│   └── backups.py              # Backup ranking and impact simulation
 ├── app/                        # Flask + SQLAlchemy web layer
-│   ├── config.py               # Env config, postgres:// -> postgresql+psycopg:// normalization
-│   ├── models.py               # Relational models + load_problem_from_db() adapter
-│   ├── services.py             # Persistence, issue diffing, CSV export, coverage matrix builders
-│   ├── routes.py               # Views, JSON APIs, and /admin CRUD endpoints
-│   ├── templates/              # Jinja2 templates & shared macros
-│   └── static/                 # Stylesheet and interactive client JS
-├── tests/                      # Pytest suite (unit + HTTP integration tests)
-├── seed.py                     # Idempotent / --reset CLI seed script
-├── demo_scenarios.py           # Executable walkthrough of core demo scenarios
-├── render.yaml                 # Render Blueprint (Web Service + Free PostgreSQL)
+│   ├── config.py               # Env config, postgres:// URL normalization
+│   ├── models.py               # Relational models and DB-to-engine adapter
+│   ├── services.py             # Persistence, issue diffing, CSV export, matrices
+│   ├── routes.py               # Views, JSON APIs, admin CRUD, demo reset
+│   ├── templates/              # Jinja2 templates
+│   └── static/                 # CSS and client JS
+├── tests/                      # Pytest suite (unit and HTTP integration tests)
+├── seed.py                     # Seed script (idempotent, --reset option)
+├── demo_scenarios.py           # Scripted walkthrough of the demo scenarios
+├── render.yaml                 # Render Blueprint (web service + free PostgreSQL)
 ├── Procfile                    # Gunicorn start command
-└── runtime.txt                 # Pinned Python 3.12.8
+└── runtime.txt                 # Pinned Python version
 ```
+
+**How it was built:** I designed the problem breakdown, constraints and test scenarios, and used an AI coding assistant to implement them. I reviewed the results, tested them by hand, and found and fixed issues along the way (for example, an employee being scheduled for 7 consecutive working days, which broke our own 6-day rule).
 
 ---
 
@@ -53,7 +59,7 @@ smart-roster/
 ### Windows (PowerShell)
 
 ```powershell
-git clone <your-repo-url>
+git clone https://github.com/Luckysha3/smart-roster.git
 cd smart-roster
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -63,7 +69,9 @@ python seed.py --reset
 python run.py
 ```
 
-For production-style serving on Windows (since `gunicorn` requires Unix):
+If PowerShell blocks the activation script, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` first.
+
+For production-style serving on Windows (gunicorn needs Unix):
 
 ```powershell
 waitress-serve --host=127.0.0.1 --port=5000 --call app:create_app
@@ -72,7 +80,7 @@ waitress-serve --host=127.0.0.1 --port=5000 --call app:create_app
 ### macOS / Linux
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/Luckysha3/smart-roster.git
 cd smart-roster
 python3 -m venv .venv
 source .venv/bin/activate
@@ -90,11 +98,15 @@ gunicorn "app:create_app()" --bind 0.0.0.0:5000
 
 Open `http://127.0.0.1:5000` in your browser.
 
+### Environment variables
+
+See `.env.example`. `SECRET_KEY` and `DATABASE_URL` are read from the environment. If `DATABASE_URL` is not set, the app uses a local SQLite file.
+
 ---
 
 ## Running Tests & Demo Script
 
-Run the full unit and integration test suite:
+Run the full test suite:
 
 ```bash
 python -m pytest -v
@@ -108,58 +120,88 @@ python demo_scenarios.py
 
 ---
 
-## Assumptions (From Implementation)
+## Deployment
 
-1. **Daily Shift Model:** Each `(employee, date)` cell holds one daily status (`WORKING`, `WEEKLY_OFF`, `HOLIDAY_OFF`, `LEAVE`, or `COMP_OFF`) rather than multiple intraday shift windows.
-2. **Weekly Offs & ISO Weeks:** Weeks are grouped by ISO calendar week (Monday–Sunday). Full weeks (`>= 6` days in the month, unless 100% excused by leave/holiday/comp-off) receive `employee.weekly_off_count` (default `1`) weekly offs; partial weeks (`< 6` days) take `0` offs unless needed to avoid exceeding `max_consecutive_working_days`.
-3. **Max 6 Consecutive Working Days:** Configured via `RuleConfig.max_consecutive_working_days = 6`. Leaves (`LEAVE`), public holiday offs (`HOLIDAY_OFF`), comp-offs (`COMP_OFF`), and weekly offs (`WEEKLY_OFF`) all break a working streak. Cross-month streaks look back at trailing `WORKING` days in the prior month's `RosterEntry` rows (starting at `0` if none exist).
-4. **Operating Calendars:** `required_coverage(process, date, holidays)` returns `0` when closed (`ALL_EXCEPT_HOLIDAYS` closed on company-wide holidays; `EXCEPT_SUNDAYS_AND_HOLIDAYS` closed on Sundays and company-wide holidays; `ALL_365` always open) and otherwise resolves `min_staff_overrides` (ISO date key -> weekday key/name -> `min_staff_default`).
-5. **Holiday Work & Comp-Offs:** Employees default to `HOLIDAY_OFF` on company-wide holidays unless assigned to an operating `ALL_365` process. Working on a holiday for an `ALL_365` process automatically earns a `CompOff` record (`status="earned"`).
-6. **Concurrent Load Limits:** A `WORKING` employee counts toward all their operating assigned processes that day, subject to `RuleConfig` caps: `max_processes_per_day = 4`, `max_brands_per_day = 2`, and combined `allocation_pct <= 100%`.
-7. **Backup Candidate Ranking:** `suggest_backups()` excludes employees on approved leave/comp-off and ranks candidates by: (1) introduces no new errors (`creates_new_gap == False`), (2) net error reduction, (3) same pod before other pods, (4) already assigned to the same brand, (5) same process name/skill, (6) already `WORKING` vs `WEEKLY_OFF` (if `WEEKLY_OFF`, applying moves the displaced off within the same week), and (7) lowest daily workload.
+The app is deployed on Render using the Blueprint in `render.yaml` (one web service and one free PostgreSQL database). Tables and sample data are created automatically on first start. Auto-deploy is off, so after pushing new code I redeploy manually from the Render dashboard.
+
+---
+
+## Assumptions
+
+1. **Daily shift model:** Each (employee, date) cell holds one status: `WORKING`, `WEEKLY_OFF`, `HOLIDAY_OFF`, `LEAVE`, or `COMP_OFF`. Intraday shift windows are not modelled.
+2. **Weekly offs and ISO weeks:** Weeks run Monday to Sunday. Full weeks (6 or more days in the month, unless fully excused by leave, holiday or comp-off) receive `weekly_off_count` offs (default 1). Partial weeks receive none unless one is needed to avoid exceeding the consecutive-days limit.
+3. **Max 6 consecutive working days:** Set by `RuleConfig.max_consecutive_working_days = 6`. Leave, holiday off, comp-off and weekly off all break a streak. Across months, the engine looks back at trailing working days in the previous month's roster, and starts at 0 if none exists.
+4. **Operating calendars:** `required_coverage(process, date, holidays)` returns 0 when the process is closed. `ALL_EXCEPT_HOLIDAYS` is closed on company-wide holidays; `EXCEPT_SUNDAYS_AND_HOLIDAYS` is closed on Sundays and company-wide holidays; `ALL_365` is always open. When open, the requirement comes from `min_staff_overrides` (date, then weekday) and falls back to `min_staff_default`.
+5. **Holiday work and comp-offs:** Employees default to `HOLIDAY_OFF` on company-wide holidays unless assigned to an operating `ALL_365` process. Working a holiday on an `ALL_365` process earns a `CompOff` record.
+6. **Concurrent load limits:** A working employee counts toward all their operating processes that day, subject to `max_processes_per_day = 4`, `max_brands_per_day = 2`, and combined `allocation_pct` of at most 100%.
+7. **Backup ranking:** `suggest_backups()` excludes employees on approved leave or comp-off. It ranks candidates by: (1) creates no new errors, (2) net error reduction, (3) same pod, (4) already assigned to the same brand, (5) same process skill, (6) already working versus on weekly off (a displaced weekly off is moved within the same week), and (7) lowest daily workload.
+8. **Public holidays:** Holidays are company-wide and configurable in Admin & Rules.
+9. **No authentication:** The app has no login. Anyone with the link can use it, including the reset button. This is a deliberate simplification for the assessment.
 
 ---
 
 ## Demo Scenarios Walkthrough
 
-1. **Aarav Nutrition Infeasible Case (Pre-seeded):** `Aarav Nutrition` has 1 assigned employee (`Vikram Deshmukh`) on an `ALL_365` `CS` process. Because Vikram must take 1 weekly off per week, Sundays `Dec 6, 13, 20, 27` appear as 4 `COVERAGE GAP` cards (`0 of 1 required staff`). The generator never hides this conflict.
-2. **Nikhil Kapoor / AuraFit Approved Leave (Pre-seeded):** `Nikhil Kapoor` has an approved leave on `Dec 22–23` while owning `AuraFit · ACC`. Those 2 days appear as `COVERAGE GAP` cards (`0 of 1 required staff`); clicking **Suggest Backups** lets you assign a free `Pod Beta` backup cleanly.
-3. **VelvetCare Multi-Employee Leave Resilience (Pre-seeded):** `VelvetCare · CS` (`ALL_365`, `min_staff_default=2`) is shared by 3 employees (`Priya Iyer`, `Deepak Menon`, `Ishita Bose`). Even with `Priya Iyer` on approved leave `Dec 9–10`, `Deepak` and `Ishita` keep **Brand Coverage** green (`2/2`) with 0 errors.
-4. **Riya Sharma / Zest Leave & Backup Resolution:** In **Admin & Rules -> Leaves**, `Riya Sharma` has a `pending` leave on `2026-12-15` (or add an approved leave on `2026-12-14`). Click **Approve**, go to **Company**, click **Regenerate Unlocked**, filter Issues by Brand `Zest`, click **Suggest Backups**, and click **Apply** on the top `Pod Alpha` candidate (`Aakash Gupta` / floater) to clear the gap.
-5. **Cell Edit & Lock Preservation:** Click any `W` or `WO` cell in Company View, change its status with **Lock cell** checked, click **Save & Re-validate** to inspect the live before/after issue diff banner, then click **Regenerate Unlocked** to verify locked manual edits are preserved.
+Start from a clean state with **Admin & Rules, Danger zone, Reset demo data**.
+
+1. **Aarav Nutrition, the case that weekly-off placement alone cannot solve:** `Aarav Nutrition` has one assigned employee (`Vikram Deshmukh`) on an `ALL_365` CS process. Because Vikram needs a weekly off each week, Sundays Dec 6, 13, 20 and 27 appear as 4 Coverage Gap cards (0 of 1 required). The generator reports them honestly instead of producing a fake valid roster. Using **Suggest Backups** and applying a free employee clears them, which shows the human-in-the-loop flow.
+2. **Nikhil Kapoor / AuraFit approved leave:** `Nikhil Kapoor` is on approved leave Dec 22-23 and is the only person on `AuraFit ACC`. Those two days show as Coverage Gap cards. Click **Suggest Backups**, pick a candidate with no new gaps, and click **Apply**. The card clears and the diff banner shows the change.
+3. **VelvetCare, a multi-employee brand:** `VelvetCare CS` (`ALL_365`, minimum 2) is shared by three employees. Even with `Priya Iyer` on approved leave Dec 9-10, the other two keep Brand Coverage green (2/2).
+4. **Riya Sharma / Zest leave:** In **Admin & Rules, Leaves**, Riya's leave on 2026-12-15 is pending. Click **Approve**, go to **Company**, click **Regenerate Unlocked**, filter issues by brand `Zest`, and a new gap appears because Riya is Zest's only employee. Click **Suggest Backups**, review the ranked candidates and their impact preview, and click **Apply** to clear it.
+5. **Cell edit and lock:** Click any `W` or `WO` cell in the Company view, change its status with **Lock cell** ticked, and click **Save & Re-validate** to see the before/after issue diff. Then click **Regenerate Unlocked** and confirm the locked cell stays unchanged.
+
+---
+
+## Known Limitations
+
+- No authentication or roles; everyone sees and can change everything.
+- Backup assignments applied from suggestions are permanent assignments, not time-bounded ones.
+- Regenerating a month looks back at the previous month's roster but does not look ahead into the next month.
+- The free hosting tier sleeps when idle, so the first request can be slow.
 
 ---
 
 ## Tell Us How You Think
 
-### 1. How are employees, brands, processes, pods, and relationships modelled?
-`Pod` groups `Employee` records and holds a nullable `lead_employee_id` (`use_alter=True` FK so SQLite and PostgreSQL schema creation have no circular dependency). `Brand` owns `Process` rows, each defining its own `calendar_type`, `min_staff_default`, and `min_staff_overrides` JSON. `Assignment` is a many-to-many join between `Employee` and `Process` with optional `allocation_pct`, enabling single-resource brands, multi-employee shared processes, and multi-brand employees without hardcoding.  
-`[ADD YOUR OWN WORDS: Why this schema fits D2C CX ops and any trade-offs you considered.]`
+### 1. How did you model employees, brands, processes, pods, and their relationships?
+`Pod` groups `Employee` records and has a nullable `lead_employee_id` (a deferred foreign key, so the circular reference works on both SQLite and PostgreSQL). `Brand` owns `Process` rows, and each process carries its own `calendar_type`, `min_staff_default` and `min_staff_overrides`. `Assignment` is a many-to-many link between `Employee` and `Process` with an optional `allocation_pct`. This lets one brand have a single owner, two or three employees on different processes, or several people sharing one process, and lets one employee cover several brands, all without code changes.
 
-### 2. How is a roster generated and how is constraint satisfaction checked?
-`generate_roster()` locks any `locked=True` cells, pre-fills approved `Leave`, `CompOff`, and `HOLIDAY_OFF` (for non-`ALL_365` staff), computes `required_coverage()` per `(process, date)`, orders employees most-constrained first (sole brand owners first), and runs an exact month-wide Dynamic Programming pass (`_optimize_employee_weekly_offs()`) per employee followed by coordinate-descent refinement for shared processes. Every result is passed through `validate()`, which independently checks coverage, leaves/comp-offs, holiday comp-off entitlements, daily overload, consecutive streaks, weekly-off counts, and preferences.  
-`[ADD YOUR OWN WORDS: Explain why separating generator and validator builds trust in the output.]`
+I chose this because the real structure is uneven: about 80% of brands have one person and the rest are mixed. A flat spreadsheet-style table would force special cases. The trade-off is more joins and a bit more complexity, and an employee's workload has to be computed from assignments instead of read from a single column.
 
-### 3. How are single-resource vs. multi-employee brands handled?
-Single-resource brands have one employee covering all their processes; the optimizer schedules them first so their weekly offs land on closed days (e.g., Sundays for `EXCEPT_SUNDAYS_AND_HOLIDAYS`). Multi-employee brands share processes across 2–3 assignees, allowing staggered weekly offs and graceful absorption of planned leaves whenever `assignees > min_staff`.  
-`[ADD YOUR OWN WORDS: Share how you'd advise ops managers on staffing single-resource accounts.]`
+### 2. How does your system generate a roster and determine whether it satisfies the constraints?
+`generate_roster()` first keeps any locked cells, then fills in the fixed items: approved leaves, comp-offs and holiday offs. It computes required coverage for every (process, date) from the operating calendar, then orders employees most-constrained first (sole brand owners). For each employee, a month-wide Dynamic Programming pass picks the weekly-off days that keep them within 6 consecutive working days while protecting coverage and honouring preferences where possible. A refinement pass then adjusts shared processes.
 
-### 4. What happens when a sole-owner employee is unavailable on a required day?
-Whether due to an approved leave (`Riya Sharma` on `Zest`) or an `ALL_365` calendar (`Vikram Deshmukh` on `Aarav Nutrition`), `generate_roster()` respects the leave/weekly off and `validate()` immediately emits `NO_COVERAGE`, `SINGLE_POINT_OF_FAILURE`, and `LEAVE_VS_COVERAGE`, which `group_issues()` collapses into one **Coverage Gap** card with a **Suggest Backups** action.  
-`[ADD YOUR OWN WORDS: Describe the operational workflow for resolving single-owner gaps.]`
+The result is then checked by `validate()`, a separate function that re-examines coverage, leaves and comp-offs, holiday comp-off entitlements, daily overload, consecutive streaks, weekly-off counts and preferences. The generator proposes and the validator judges, so a bug in the generator cannot mark its own work as valid. The same validator also checks manual edits and backup suggestions, so there is one source of truth. The roster is only treated as feasible when no `ERROR` issue exists.
 
-### 5. How are conflicts and insufficient staffing handled?
-Infeasible schedules are never silently hidden or marked valid (`feasible=False` whenever any `ERROR` exists). `group_issues()` groups redundant coverage signals by `(brand, process, date)` so the **Hard Errors** KPI reflects distinct actionable gaps (`6` distinct gaps vs `16` raw signals in the December 2026 seed) while preserving every raw signal, grid cell error ring, **Jump to Cell**, and **Suggest Backups**.  
-`[ADD YOUR OWN WORDS: Comment on signal-to-noise in ops dashboards.]`
+### 3. How did you handle single-resource brands versus brands with multiple employees?
+For a single-resource brand, every weekly off or leave of that one person is a potential coverage gap, so these employees are scheduled first and their weekly offs are placed on days the brand is closed where possible (for example Sundays for a "no Sundays" brand). When the brand runs 365 days, a gap is unavoidable, and the app reports it and offers backups from the pod instead of hiding it.
 
-### 6. What is automated vs. left to the human, and why?
-Calendar math, fixed leave/holiday placement, streak-safe weekly-off optimization, holiday comp-off grants, constraint checking, and backup impact simulation are automated because humans miss cross-week and cross-brand interactions at 35+ staff. Approving leaves, overriding/locking cells, choosing which backup employee steps in, and publishing a roster remain human decisions because client context and ad-hoc cross-training sit outside database rows.  
-`[ADD YOUR OWN WORDS: Add your philosophy on human-in-the-loop operations tools.]`
+For multi-employee brands, offs can be staggered across the assignees, and a planned leave is absorbed whenever the number of assignees exceeds the minimum staff. The check is whether the remaining people still meet each process's requirement, which the Brand view shows as actual versus required per day.
 
-### 7. What changes if the team and brand count double?
-At ~70 employees and ~28 brands (~2,170 cells/month), the pure-Python DP and coordinate-descent engine still executes well under a second. The main upgrades needed would be incremental validation on single-cell edits (re-evaluating only the affected employee and their shared brands), paginated/pod-grouped rendering in the Company grid, and background job execution for full-company rebuilds.  
-`[ADD YOUR OWN WORDS: Mention any DB indexing or UI filtering improvements you'd prioritize.]`
+My advice to an operations manager would be to treat any single-owner brand on a 365-day calendar as a known risk, and to pre-assign a named backup from the same pod.
 
-### 8. What would you improve with one more week?
-Add time-bounded temporary backup assignments (`start_date`–`end_date` on `Assignment` instead of permanent assignments), support an optional OR-Tools CP-SAT solver behind the same `engine/` interface for global multi-pod optimality, add full cross-month lookahead chaining when regenerating consecutive months, and add role-based views/auth for Pod Leads vs. Ops Managers.  
-`[ADD YOUR OWN WORDS: Add 1–2 product features you'd personally ship next.]`
+### 4. What happens when an employee manages all processes for a brand but is unavailable on a required day?
+The generator respects the leave or weekly off and never quietly pushes the person into work. The validator then raises `NO_COVERAGE`, `SINGLE_POINT_OF_FAILURE` and `LEAVE_VS_COVERAGE` for that day, and `group_issues()` merges them into one Coverage Gap card that states the cause (for example, "Weekly off of Vikram Deshmukh" or "Approved leave of Nikhil Kapoor").
+
+The manager then clicks **Suggest Backups**. The app lists free employees, ranked so that candidates who create no new gap come first, then same pod, same brand and same process skill. Each candidate shows an impact preview. The manager applies one, and the app re-validates and shows a before/after diff. If nobody is free, the gap stays visible as an error and needs a human decision, such as moving a weekly off or arranging cross-training.
+
+### 5. How does your system handle conflicting requirements or insufficient staffing?
+Mandatory constraints (coverage, approved leave, the 6-day limit) always beat preferences such as a preferred weekly-off day. Preference misses are shown as warnings, not errors, with the note "keep as-is if required for mandatory coverage". If requirements cannot all be met, the roster is marked infeasible and every problem is listed with an explanation. It is never silently marked valid. When the 6-day limit genuinely cannot be kept without breaking coverage, the error stays visible with the reason.
+
+One lesson from testing: a single real gap used to appear as three separate error rows, which made the dashboard look worse than it was. Grouping them by (brand, process, date) turned 16 raw signals into 6 distinct gaps in the sample data, while keeping every raw signal available.
+
+### 6. Which parts did you automate, and which did you leave under human control? Why?
+Automated: calendar and coverage calculations, placing leaves and holidays, weekly-off placement within the streak limit, comp-off grants for holiday work, constraint checking, and simulating the effect of a backup. People are poor at tracking cross-week and cross-brand effects across 35 or more employees, so the computer does this.
+
+Human-controlled: approving leave, choosing which backup steps in, overriding or locking cells, regenerating and publishing. These decisions involve people's lives and client commitments that are not in the database, so the tool suggests and explains but a person decides. Locked cells survive regeneration so manual decisions are not overwritten.
+
+### 7. If the company doubled its team and brand count, what would you change?
+At about 70 employees and 28 brands, I expect the engine to remain workable, but I have not benchmarked it, so I would measure first. The changes I would make are:
+- re-validate only the affected employee and brands after a single-cell edit, instead of the whole roster;
+- add database indexes on employee, process and date;
+- paginate and group the Company grid by pod, and add stronger filters;
+- run full-company rebuilds as a background job;
+- add login and roles so each pod lead sees and approves their own pod.
+
+### 8. If you had one more week, what would you improve first?
+First, time-bounded backup assignments, with a start and end date, so a temporary cover does not become a permanent assignment. Second, an optional solver (such as OR-Tools CP-SAT) behind the same `engine/` interface for better global results across pods. Third, look-ahead into the next month when regenerating, plus the approval workflow and notifications for pod leads. I would also add automated tests for more edge cases in holiday and comp-off handling.
