@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_macros.html" import kpi_strip %}
+
+{% block title %}Employee Summary · {{ month }}{% endblock %}
+
+{% block content %}
+  {{ kpi_strip(problem, error_count, warning_count, pref_warnings, problem.processes|length, raw_error_count=raw_error_count) }}
+
+  <div class="panel">
+    <div class="panel-header">
+      <h2>Employee Workload &amp; Off-Day Summary — {{ month }}</h2>
+      <form method="get" action="{{ url_for('main.employee_view') }}" class="filter-row">
+        <input type="hidden" name="month" value="{{ month }}">
+        <select name="employee_id" onchange="this.form.submit()">
+          <option value="">All Active Employees ({{ problem.employees|selectattr('active')|list|length }})</option>
+          {% for emp in problem.employees|selectattr('active')|sort(attribute='name') %}
+            <option value="{{ emp.id }}" {{ 'selected' if emp.id == selected_emp_id else '' }}>{{ emp.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    </div>
+
+    <div style="overflow-x:auto;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Employee</th>
+            <th>Pod</th>
+            <th>Brands &amp; Processes Covered</th>
+            <th>Preferred Off</th>
+            <th>Working</th>
+            <th>Weekly Off</th>
+            <th>Holiday Off</th>
+            <th>Leave</th>
+            <th>Comp-Off</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% set weekday_labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] %}
+          {% for emp in problem.employees|selectattr('active')|sort(attribute='name') if (not selected_emp_id or emp.id == selected_emp_id) %}
+            {% set st = emp_stats[emp.id] %}
+            <tr>
+              <td>
+                <strong>{{ emp.name }}</strong>
+                {% if emp.is_pod_lead %}<span class="badge badge-lead">Lead</span>{% endif %}
+              </td>
+              <td>{{ pods_by_id[emp.pod_id].name if emp.pod_id in pods_by_id else 'Unassigned' }}</td>
+              <td>
+                {% if st.processes %}
+                  {{ st.processes|join(', ') }}
+                {% else %}
+                  <span style="color:#64748b;">Floater / Backup Pool</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if emp.preferred_off_days %}
+                  {% for wd in emp.preferred_off_days %}{{ weekday_labels[wd] }}{{ ', ' if not loop.last else '' }}{% endfor %}
+                {% else %}
+                  <span style="color:#94a3b8;">None</span>
+                {% endif %}
+              </td>
+              <td><span class="badge st-WORKING">{{ st.counts['WORKING'] }}</span></td>
+              <td><span class="badge st-WEEKLY_OFF">{{ st.counts['WEEKLY_OFF'] }}</span></td>
+              <td><span class="badge st-HOLIDAY_OFF">{{ st.counts['HOLIDAY_OFF'] }}</span></td>
+              <td><span class="badge st-LEAVE">{{ st.counts['LEAVE'] }}</span></td>
+              <td><span class="badge st-COMP_OFF">{{ st.counts['COMP_OFF'] }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

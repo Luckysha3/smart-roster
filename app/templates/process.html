@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import kpi_strip %}
+
+{% block title %}Process Staffing · {{ month }}{% endblock %}
+
+{% block content %}
+  {{ kpi_strip(problem, error_count, warning_count, pref_warnings, problem.processes|length, raw_error_count=raw_error_count) }}
+
+  <div class="panel">
+    <div class="panel-header">
+      <div>
+        <h2>Process Staffing Matrix — {{ month }}</h2>
+        <span style="font-size:12px;color:#64748b;">Each cell shows Actual / Required working staff per process per day.</span>
+      </div>
+    </div>
+
+    <div class="grid-scroll">
+      <table class="roster-table">
+        <thead>
+          <tr>
+            <th class="sticky-col">Brand · Process (Calendar)</th>
+            {% for d in dates %}
+              <th class="{{ 'col-holiday' if d in holiday_map else ('col-sun' if d.weekday() == 6 else '') }}">
+                <div>{{ d.day }}</div>
+                <div style="font-size:10px;font-weight:500;">{{ d.strftime('%a')[0:2] }}</div>
+              </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for proc in problem.processes %}
+            {% set b = brands_by_id.get(proc.brand_id) %}
+            {% set assignees = proc_assignees.get(proc.id, []) %}
+            <tr>
+              <td class="sticky-col">
+                <div style="font-weight:600;">{{ b.name if b else proc.brand_id }} · {{ proc.name }}</div>
+                <div style="font-size:10px;color:#64748b;">
+                  {{ proc.calendar_type.value }} · Min: {{ proc.min_staff_default }} · Assigned: {{ assignees|length }}
+                </div>
+              </td>
+              {% for d in dates %}
+                {% set cell = process_daily[(proc.id, d)] %}
+                <td class="heat-{{ cell.state }}"
+                    {% if cell.state == 'red' %}
+                      style="cursor:pointer;"
+                      onclick="openBackupModal('{{ month }}', '{{ d.isoformat() }}', {{ proc.id }}, '{{ b.name if b else '' }} · {{ proc.name }}')"
+                      title="Under-staffed ({{ cell.act }}/{{ cell.req }}) — Click to suggest backups"
+                    {% else %}
+                      title="{{ cell.act }}/{{ cell.req }}"
+                    {% endif %}>
+                  {% if cell.state == 'closed' %}-{% else %}{{ cell.act }}/{{ cell.req }}{% endif %}
+                </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

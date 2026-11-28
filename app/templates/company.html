@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_macros.html" import kpi_strip, roster_grid, issues_panel %}
+
+{% block title %}Company Roster · {{ month }}{% endblock %}
+
+{% block content %}
+  {{ kpi_strip(problem, error_count, warning_count, pref_warnings, problem.processes|length, raw_error_count=raw_error_count) }}
+
+  <div class="panel">
+    <div class="panel-header">
+      <div>
+        <h2>Company Roster — {{ month }}</h2>
+        <span style="font-size:12px;color:#64748b;">Click any cell to edit status or lock it. Coverage row shows daily gap count across all processes.</span>
+      </div>
+      <div class="legend">
+        <span class="legend-item"><span class="swatch st-WORKING"></span> Working (W)</span>
+        <span class="legend-item"><span class="swatch st-WEEKLY_OFF"></span> Weekly Off (WO)</span>
+        <span class="legend-item"><span class="swatch st-HOLIDAY_OFF"></span> Holiday (HO)</span>
+        <span class="legend-item"><span class="swatch st-LEAVE"></span> Leave (LV)</span>
+        <span class="legend-item"><span class="swatch st-COMP_OFF"></span> Comp-Off (CO)</span>
+      </div>
+    </div>
+
+    {% set active_emps = problem.employees|selectattr('active')|sort(attribute='pod_id')|list %}
+    {{ roster_grid(active_emps, dates, entry_map, holiday_map, date_error_cols, cell_error_dates, emp_stats, pods_by_id, day_health=day_health) }}
+  </div>
+
+  {{ issues_panel(grouped_issues_json, problem.brands, month) }}
+{% endblock %}

@@ -1,0 +1,347 @@
+{% extends "base.html" %}
+
+{% block title %}Admin &amp; Rules · Smart Roster{% endblock %}
+
+{% block content %}
+<div class="panel">
+  <div class="panel-header">
+    <div>
+      <h2>Operations Configuration &amp; CRUD</h2>
+      <span style="font-size:12px;color:#64748b;">All pods, employees, brands, processes, assignments, holidays, leaves, comp-offs, and rules are editable here.</span>
+    </div>
+    <a class="btn btn-primary btn-sm" href="{{ url_for('main.company_view', month=month) }}">Back to Roster ({{ month }})</a>
+  </div>
+
+  <div class="tabs">
+    <a href="{{ url_for('main.admin_view', tab='leaves', month=month) }}" class="{{ 'active' if admin_tab == 'leaves' else '' }}">Leaves ({{ leaves|length }})</a>
+    <a href="{{ url_for('main.admin_view', tab='employees', month=month) }}" class="{{ 'active' if admin_tab == 'employees' else '' }}">Employees ({{ employees|length }})</a>
+    <a href="{{ url_for('main.admin_view', tab='pods', month=month) }}" class="{{ 'active' if admin_tab == 'pods' else '' }}">Pods ({{ pods|length }})</a>
+    <a href="{{ url_for('main.admin_view', tab='brands', month=month) }}" class="{{ 'active' if admin_tab == 'brands' else '' }}">Brands &amp; Processes ({{ brands|length }})</a>
+    <a href="{{ url_for('main.admin_view', tab='assignments', month=month) }}" class="{{ 'active' if admin_tab == 'assignments' else '' }}">Assignments ({{ assignments|length }})</a>
+    <a href="{{ url_for('main.admin_view', tab='holidays', month=month) }}" class="{{ 'active' if admin_tab == 'holidays' else '' }}">Holidays ({{ holidays|length }})</a>
+    <a href="{{ url_for('main.admin_view', tab='comp_offs', month=month) }}" class="{{ 'active' if admin_tab == 'comp_offs' else '' }}">Comp-Offs ({{ comp_offs|length }})</a>
+    <a href="{{ url_for('main.admin_view', tab='rules', month=month) }}" class="{{ 'active' if admin_tab == 'rules' else '' }}">Rules</a>
+    <a href="{{ url_for('main.admin_view', tab='logs', month=month) }}" class="{{ 'active' if admin_tab == 'logs' else '' }}">Change Log</a>
+  </div>
+
+  {% if admin_tab == 'leaves' %}
+    <h3>Add Leave Request</h3>
+    <form method="post" action="{{ url_for('main.create_leave', month=month) }}" class="form-grid" style="margin-bottom:16px;">
+      <div class="form-field">
+        <label>Employee</label>
+        <select name="employee_id" required>
+          {% for e in employees %}<option value="{{ e.id }}">{{ e.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Start Date</label>
+        <input type="date" name="start_date" value="{{ month }}-14" required>
+      </div>
+      <div class="form-field">
+        <label>End Date</label>
+        <input type="date" name="end_date" value="{{ month }}-14" required>
+      </div>
+      <div class="form-field">
+        <label>Status</label>
+        <select name="status">
+          <option value="approved">approved</option>
+          <option value="pending">pending</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Reason</label>
+        <input type="text" name="reason" placeholder="Reason">
+      </div>
+      <div><button class="btn btn-primary" type="submit">Add Leave</button></div>
+    </form>
+    <table class="data-table">
+      <thead><tr><th>Employee</th><th>Dates</th><th>Status</th><th>Reason</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for lv in leaves %}
+          <tr>
+            <td><strong>{{ lv.employee.name }}</strong></td>
+            <td>{{ lv.start_date }} to {{ lv.end_date }}</td>
+            <td><span class="badge {{ 'badge-error' if lv.status == 'approved' else 'badge-warning' }}">{{ lv.status }}</span></td>
+            <td>{{ lv.reason }}</td>
+            <td style="display:flex;gap:6px;">
+              <form method="post" action="{{ url_for('main.update_leave_status', leave_id=lv.id, month=month) }}">
+                <input type="hidden" name="status" value="{{ 'pending' if lv.status == 'approved' else 'approved' }}">
+                <button class="btn btn-sm" type="submit">{{ 'Set Pending' if lv.status == 'approved' else 'Approve' }}</button>
+              </form>
+              <form method="post" action="{{ url_for('main.delete_leave', leave_id=lv.id, month=month) }}">
+                <button class="btn btn-sm btn-danger" type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+  {% elif admin_tab == 'employees' %}
+    <h3>Add Employee</h3>
+    <form method="post" action="{{ url_for('main.create_employee', month=month) }}" class="form-grid" style="margin-bottom:16px;">
+      <div class="form-field"><label>Name</label><input type="text" name="name" required></div>
+      <div class="form-field">
+        <label>Pod</label>
+        <select name="pod_id">
+          <option value="">Unassigned</option>
+          {% for p in pods %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-field"><label>Weekly Offs/Wk</label><input type="number" name="weekly_off_count" value="1" min="0" max="3"></div>
+      <div class="form-field"><label>Preferred Off Days (0=Mon..6=Sun)</label><input type="text" name="preferred_off_days" placeholder="e.g. 6"></div>
+      <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" name="is_pod_lead" style="width:auto;"> Pod Lead</label>
+      <div><button class="btn btn-primary" type="submit">Add Employee</button></div>
+    </form>
+    <table class="data-table">
+      <thead><tr><th>Name</th><th>Pod</th><th>Offs/Wk</th><th>Preferred (0..6)</th><th>Active</th><th>Lead</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for e in employees %}
+          <tr>
+            <form method="post" action="{{ url_for('main.update_employee', emp_id=e.id, month=month) }}">
+              <td><input type="text" name="name" value="{{ e.name }}" style="width:140px;"></td>
+              <td>
+                <select name="pod_id">
+                  <option value="">None</option>
+                  {% for p in pods %}<option value="{{ p.id }}" {{ 'selected' if e.pod_id == p.id else '' }}>{{ p.name }}</option>{% endfor %}
+                </select>
+              </td>
+              <td><input type="number" name="weekly_off_count" value="{{ e.weekly_off_count }}" min="0" max="3" style="width:60px;"></td>
+              <td><input type="text" name="preferred_off_days" value="{{ e.preferred_off_days|join(',') }}" style="width:80px;"></td>
+              <td><input type="checkbox" name="active" {{ 'checked' if e.active else '' }} style="width:auto;"></td>
+              <td><input type="checkbox" name="is_pod_lead" {{ 'checked' if e.is_pod_lead else '' }} style="width:auto;"></td>
+              <td style="display:flex;gap:6px;">
+                <button class="btn btn-sm btn-primary" type="submit">Save</button>
+            </form>
+                <form method="post" action="{{ url_for('main.delete_employee', emp_id=e.id, month=month) }}">
+                  <button class="btn btn-sm btn-danger" type="submit">Del</button>
+                </form>
+              </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+  {% elif admin_tab == 'pods' %}
+    <h3>Create Pod</h3>
+    <form method="post" action="{{ url_for('main.create_pod', month=month) }}" class="form-grid" style="margin-bottom:16px;">
+      <div class="form-field"><label>Pod Name</label><input type="text" name="name" required></div>
+      <div class="form-field">
+        <label>Pod Lead</label>
+        <select name="lead_employee_id">
+          <option value="">None</option>
+          {% for e in employees %}<option value="{{ e.id }}">{{ e.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div><button class="btn btn-primary" type="submit">Create Pod</button></div>
+    </form>
+    <table class="data-table">
+      <thead><tr><th>Pod Name</th><th>Lead</th><th>Members</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for p in pods %}
+          <tr>
+            <form method="post" action="{{ url_for('main.update_pod', pod_id=p.id, month=month) }}">
+              <td><input type="text" name="name" value="{{ p.name }}"></td>
+              <td>
+                <select name="lead_employee_id">
+                  <option value="">None</option>
+                  {% for e in employees %}<option value="{{ e.id }}" {{ 'selected' if p.lead_employee_id == e.id else '' }}>{{ e.name }}</option>{% endfor %}
+                </select>
+              </td>
+              <td>{{ p.employees|length }}</td>
+              <td style="display:flex;gap:6px;">
+                <button class="btn btn-sm btn-primary" type="submit">Save</button>
+            </form>
+                <form method="post" action="{{ url_for('main.delete_pod', pod_id=p.id, month=month) }}">
+                  <button class="btn btn-sm btn-danger" type="submit">Delete</button>
+                </form>
+              </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+  {% elif admin_tab == 'brands' %}
+    <div style="display:grid;grid-template-columns:1fr 2fr;gap:16px;margin-bottom:16px;">
+      <div>
+        <h3>Add Brand</h3>
+        <form method="post" action="{{ url_for('main.create_brand', month=month) }}" class="filter-row">
+          <input type="text" name="name" placeholder="Brand name" required>
+          <button class="btn btn-primary" type="submit">Add Brand</button>
+        </form>
+      </div>
+      <div>
+        <h3>Add Process</h3>
+        <form method="post" action="{{ url_for('main.create_process', month=month) }}" class="form-grid">
+          <div class="form-field">
+            <label>Brand</label>
+            <select name="brand_id" required>{% for b in brands %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select>
+          </div>
+          <div class="form-field"><label>Process Name</label><input type="text" name="name" placeholder="CS / ACC / NDR" required></div>
+          <div class="form-field">
+            <label>Calendar</label>
+            <select name="calendar_type">{% for ct in calendar_types %}<option value="{{ ct }}">{{ ct }}</option>{% endfor %}</select>
+          </div>
+          <div class="form-field"><label>Min Staff</label><input type="number" name="min_staff_default" value="1" min="0"></div>
+          <div class="form-field"><label>Overrides JSON</label><input type="text" name="min_staff_overrides" value="{}"></div>
+          <div><button class="btn btn-primary" type="submit">Add Process</button></div>
+        </form>
+      </div>
+    </div>
+    <table class="data-table">
+      <thead><tr><th>Brand</th><th>Process</th><th>Calendar Type</th><th>Min Staff</th><th>Overrides JSON</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for pr in processes %}
+          <tr>
+            <form method="post" action="{{ url_for('main.update_process', proc_id=pr.id, month=month) }}">
+              <td><strong>{{ pr.brand.name }}</strong></td>
+              <td>{{ pr.name }}</td>
+              <td>
+                <select name="calendar_type">
+                  {% for ct in calendar_types %}<option value="{{ ct }}" {{ 'selected' if pr.calendar_type == ct else '' }}>{{ ct }}</option>{% endfor %}
+                </select>
+              </td>
+              <td><input type="number" name="min_staff_default" value="{{ pr.min_staff_default }}" min="0" style="width:65px;"></td>
+              <td><input type="text" name="min_staff_overrides" value='{{ pr.min_staff_overrides|tojson }}' style="width:160px;"></td>
+              <td style="display:flex;gap:6px;">
+                <button class="btn btn-sm btn-primary" type="submit">Save</button>
+            </form>
+                <form method="post" action="{{ url_for('main.delete_process', proc_id=pr.id, month=month) }}">
+                  <button class="btn btn-sm btn-danger" type="submit">Del</button>
+                </form>
+              </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+  {% elif admin_tab == 'assignments' %}
+    <h3>Add Employee-Process Assignment</h3>
+    <form method="post" action="{{ url_for('main.create_assignment', month=month) }}" class="form-grid" style="margin-bottom:16px;">
+      <div class="form-field">
+        <label>Employee</label>
+        <select name="employee_id">{% for e in employees %}<option value="{{ e.id }}">{{ e.name }}</option>{% endfor %}</select>
+      </div>
+      <div class="form-field">
+        <label>Brand · Process</label>
+        <select name="process_id">{% for pr in processes %}<option value="{{ pr.id }}">{{ pr.brand.name }} · {{ pr.name }}</option>{% endfor %}</select>
+      </div>
+      <div class="form-field"><label>Allocation % (optional)</label><input type="number" name="allocation_pct" step="5" min="0" max="100" placeholder="e.g. 50"></div>
+      <div><button class="btn btn-primary" type="submit">Assign</button></div>
+    </form>
+    <table class="data-table">
+      <thead><tr><th>Employee</th><th>Brand</th><th>Process</th><th>Allocation %</th><th></th></tr></thead>
+      <tbody>
+        {% for a in assignments %}
+          <tr>
+            <td>{{ a.employee.name }}</td>
+            <td>{{ a.process.brand.name }}</td>
+            <td>{{ a.process.name }}</td>
+            <td>{{ a.allocation_pct|int ~ '%' if a.allocation_pct is not none else '—' }}</td>
+            <td>
+              <form method="post" action="{{ url_for('main.delete_assignment', assign_id=a.id, month=month) }}">
+                <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+  {% elif admin_tab == 'holidays' %}
+    <h3>Add Holiday</h3>
+    <form method="post" action="{{ url_for('main.create_holiday', month=month) }}" class="form-grid" style="margin-bottom:16px;">
+      <div class="form-field"><label>Date</label><input type="date" name="date" required></div>
+      <div class="form-field"><label>Holiday Name</label><input type="text" name="name" required></div>
+      <div class="form-field"><label>Scope</label><input type="text" name="scope" value="company-wide"></div>
+      <div><button class="btn btn-primary" type="submit">Add Holiday</button></div>
+    </form>
+    <table class="data-table">
+      <thead><tr><th>Date</th><th>Name</th><th>Scope</th><th></th></tr></thead>
+      <tbody>
+        {% for h in holidays %}
+          <tr>
+            <td>{{ h.date }}</td>
+            <td>{{ h.name }}</td>
+            <td>{{ h.scope }}</td>
+            <td>
+              <form method="post" action="{{ url_for('main.delete_holiday', holiday_id=h.id, month=month) }}">
+                <button class="btn btn-sm btn-danger" type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+  {% elif admin_tab == 'comp_offs' %}
+    <h3>Add Comp-Off</h3>
+    <form method="post" action="{{ url_for('main.create_comp_off', month=month) }}" class="form-grid" style="margin-bottom:16px;">
+      <div class="form-field"><label>Employee</label><select name="employee_id">{% for e in employees %}<option value="{{ e.id }}">{{ e.name }}</option>{% endfor %}</select></div>
+      <div class="form-field"><label>Date</label><input type="date" name="date" required></div>
+      <div class="form-field">
+        <label>Status</label>
+        <select name="status">
+          <option value="approved">approved</option>
+          <option value="earned">earned</option>
+          <option value="pending">pending</option>
+        </select>
+      </div>
+      <div class="form-field"><label>Reason</label><input type="text" name="reason"></div>
+      <div><button class="btn btn-primary" type="submit">Add Comp-Off</button></div>
+    </form>
+    <table class="data-table">
+      <thead><tr><th>Employee</th><th>Date</th><th>Status</th><th>Reason</th><th></th></tr></thead>
+      <tbody>
+        {% for co in comp_offs %}
+          <tr>
+            <td>{{ co.employee.name }}</td>
+            <td>{{ co.date }}</td>
+            <td><span class="badge badge-info">{{ co.status }}</span></td>
+            <td>{{ co.reason }}</td>
+            <td>
+              <form method="post" action="{{ url_for('main.delete_comp_off', co_id=co.id, month=month) }}">
+                <button class="btn btn-sm btn-danger" type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+  {% elif admin_tab == 'rules' %}
+    <h3>Scheduling Rules</h3>
+    <form method="post" action="{{ url_for('main.update_rules', month=month) }}">
+      <table class="data-table">
+        <thead><tr><th>Rule Key</th><th>Value</th><th>Description</th></tr></thead>
+        <tbody>
+          {% for r in rules %}
+            <tr>
+              <td><code>{{ r.key }}</code></td>
+              <td><input type="number" name="rule_{{ r.key }}" value="{{ r.value }}" min="1" style="width:90px;"></td>
+              <td>{{ r.description }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Save Rules</button></div>
+    </form>
+
+  {% elif admin_tab == 'logs' %}
+    <h3>Recent Change Log</h3>
+    <table class="data-table">
+      <thead><tr><th>Time (UTC)</th><th>Month</th><th>Action</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for log in logs %}
+          <tr>
+            <td>{{ log.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+            <td>{{ log.month }}</td>
+            <td><span class="badge badge-info">{{ log.action }}</span></td>
+            <td>{{ log.details }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</div>
+{% endblock %}

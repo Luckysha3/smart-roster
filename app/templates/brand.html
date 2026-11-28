@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_macros.html" import kpi_strip %}
+
+{% block title %}Brand Coverage · {{ month }}{% endblock %}
+
+{% block content %}
+  {{ kpi_strip(problem, error_count, warning_count, pref_warnings, problem.processes|length, raw_error_count=raw_error_count) }}
+
+  <div class="panel">
+    <div class="panel-header">
+      <div>
+        <h2>Brand Daily Coverage (Actual / Required)</h2>
+        <span style="font-size:12px;color:#64748b;">Green = meets exact min_staff · Amber = buffer above min_staff · Red = below required staffing</span>
+      </div>
+      <form method="get" action="{{ url_for('main.brand_view') }}" class="filter-row">
+        <input type="hidden" name="month" value="{{ month }}">
+        <select name="brand_id" onchange="this.form.submit()">
+          <option value="">All Brands ({{ problem.brands|length }})</option>
+          {% for b in problem.brands %}
+            <option value="{{ b.id }}" {{ 'selected' if b.id == selected_brand_id else '' }}>{{ b.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    </div>
+
+    <div class="grid-scroll">
+      <table class="roster-table">
+        <thead>
+          <tr>
+            <th class="sticky-col">Brand &amp; Assigned Team</th>
+            {% for d in dates %}
+              <th class="{{ 'col-holiday' if d in holiday_map else ('col-sun' if d.weekday() == 6 else '') }}">
+                <div>{{ d.day }}</div>
+                <div style="font-size:10px;font-weight:500;">{{ d.strftime('%a')[0:2] }}</div>
+              </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in problem.brands if (not selected_brand_id or b.id == selected_brand_id) %}
+            {% set b_emps = brand_employees.get(b.id, []) %}
+            {% set b_procs = problem.processes|selectattr('brand_id', 'equalto', b.id)|list %}
+            <tr>
+              <td class="sticky-col">
+                <div style="font-weight:700;">
+                  {{ b.name }}
+                  {% if b_emps|length == 1 %}
+                    <span class="badge badge-warning">Single-Resource</span>
+                  {% else %}
+                    <span class="badge badge-info">{{ b_emps|length }} Staff</span>
+                  {% endif %}
+                </div>
+                <div style="font-size:11px;color:#64748b;">
+                  {% for eid in b_emps %}
+                    {% set emp = (problem.employees|selectattr('id', 'equalto', eid)|first) %}
+                    {{ emp.name if emp else eid }}{{ ', ' if not loop.last else '' }}
+                  {% endfor %}
+                </div>
+                <div style="font-size:10px;color:#475569;">
+                  Processes: {{ b_procs|map(attribute='name')|join(', ') }}
+                </div>
+              </td>
+              {% for d in dates %}
+                {% set cell = brand_daily[(b.id, d)] %}
+                <td class="heat-{{ cell.state }}" title="{{ b.name }} on {{ d.isoformat() }}: {{ cell.act }}/{{ cell.req }}">
+                  {% if cell.state == 'closed' %}-{% else %}{{ cell.act }}/{{ cell.req }}{% endif %}
+                </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

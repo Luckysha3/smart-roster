@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: smart-roster
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn "app:create_app()" --bind 0.0.0.0:$PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: FLASK_ENV
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: smart-roster-db
+          property: connectionString
+
+databases:
+  - name: smart-roster-db
+    plan: free

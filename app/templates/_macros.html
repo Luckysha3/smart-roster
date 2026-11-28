@@ -1,0 +1,137 @@
+{% set STATUS_SHORT = {'WORKING': 'W', 'WEEKLY_OFF': 'WO', 'HOLIDAY_OFF': 'HO', 'LEAVE': 'LV', 'COMP_OFF': 'CO'} %}
+
+{% macro kpi_strip(problem, error_count, warning_count, pref_warnings, processes_count, raw_error_count=None) %}
+<div class="kpi-strip">
+  <div class="kpi-card">
+    <div class="label">Active Employees</div>
+    <div class="value">{{ problem.employees|selectattr('active')|list|length }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="label">Brands / Processes</div>
+    <div class="value">{{ problem.brands|length }} / {{ processes_count }}</div>
+  </div>
+  <div class="kpi-card {{ 'err' if error_count > 0 else 'ok' }}">
+    <div class="label">Hard Errors</div>
+    <div class="value">
+      <span id="kpi-errors">{{ error_count }}</span>
+      <span id="kpi-raw-errors" style="font-size:12px;font-weight:500;color:#64748b;">
+        {% if raw_error_count is not none and raw_error_count != error_count %}({{ raw_error_count }} raw){% endif %}
+      </span>
+    </div>
+  </div>
+  <div class="kpi-card {{ 'warn' if warning_count > 0 else 'ok' }}">
+    <div class="label">Warnings</div>
+    <div class="value" id="kpi-warnings">{{ warning_count }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="label">Pref Violated</div>
+    <div class="value">{{ pref_warnings }}</div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro roster_grid(employees_list, dates, entry_map, holiday_map, date_error_cols, cell_error_dates, emp_stats, pods_by_id, day_health=None) %}
+<div class="grid-scroll">
+  <table class="roster-table">
+    <thead>
+      <tr>
+        <th class="sticky-col">Employee (Pod)</th>
+        {% for d in dates %}
+          {% set is_sun = (d.weekday() == 6) %}
+          {% set is_hol = (d in holiday_map) %}
+          {% set has_err = (d in date_error_cols) %}
+          <th class="{{ 'col-holiday' if is_hol else ('col-sun' if is_sun else '') }} {{ 'col-error' if has_err else '' }}"
+              title="{{ holiday_map[d].name if is_hol else d.strftime('%A, %d %b %Y') }}">
+            <div>{{ d.day }}</div>
+            <div style="font-size:10px;font-weight:500;">{{ d.strftime('%a')[0:2] }}</div>
+          </th>
+        {% endfor %}
+        <th>W</th>
+        <th>WO</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for emp in employees_list %}
+        {% set stats = emp_stats.get(emp.id, {'counts': {}, 'brands': [], 'processes': []}) %}
+        <tr>
+          <td class="sticky-col">
+            <div style="font-weight:600;">
+              {{ emp.name }}
+              {% if emp.is_pod_lead %}<span class="badge badge-lead">Lead</span>{% endif %}
+            </div>
+            <div style="font-size:11px;color:#64748b;">
+              {{ pods_by_id[emp.pod_id].name if emp.pod_id in pods_by_id else 'No Pod' }}
+              {% if stats.brands %} · {{ stats.brands|join(', ') }}{% else %} · Floater{% endif %}
+            </div>
+          </td>
+          {% for d in dates %}
+            {% set ent = entry_map.get((emp.id, d)) %}
+            {% set st = ent.status.value if ent else 'WORKING' %}
+            {% set locked = ent.locked if ent else False %}
+            {% set cell_err = (emp.id, d) in cell_error_dates %}
+            <td class="roster-cell st-{{ st }} {{ 'cell-locked' if locked else '' }} {{ 'cell-has-error' if cell_err else '' }}"
+                data-emp-id="{{ emp.id }}"
+                data-emp-name="{{ emp.name }}"
+                data-date="{{ d.isoformat() }}"
+                data-date-label="{{ d.strftime('%a') }} {{ d.day }} {{ d.strftime('%b %Y') }}"
+                data-status="{{ st }}"
+                data-locked="{{ 'true' if locked else 'false' }}"
+                data-processes="{{ stats.processes|join(', ') }}"
+                onclick="openCellModal(this)"
+                title="{{ emp.name }} on {{ d.isoformat() }}: {{ st }}{% if locked %} (Locked){% endif %}">
+              {{ STATUS_SHORT.get(st, st) }}
+            </td>
+          {% endfor %}
+          <td class="emp-total-w" style="font-weight:600;">{{ stats.counts.get('WORKING', 0) }}</td>
+          <td class="emp-total-wo" style="font-weight:600;color:#1d4ed8;">{{ stats.counts.get('WEEKLY_OFF', 0) }}</td>
+        </tr>
+      {% endfor %}
+
+      {% if day_health %}
+      <tr>
+        <td class="sticky-col" style="background:#f8fafc;font-weight:700;">Daily Coverage Status</td>
+        {% for d in dates %}
+          {% set h = day_health[d] %}
+          <td class="heat-{{ h.state }}" title="{{ h.act_total }}/{{ h.req_total }} required slots filled ({{ h.gaps }} gap(s))">
+            {% if h.gaps > 0 %}-{{ h.gaps }}{% else %}OK{% endif %}
+          </td>
+        {% endfor %}
+        <td colspan="2" style="background:#f8fafc;font-size:11px;">Gaps</td>
+      </tr>
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+{% macro issues_panel(grouped_issues_json, brands, month) %}
+<div class="panel">
+  <div class="panel-header">
+    <div>
+      <h3>Conflicts &amp; Validation Issues (<span id="issues-filtered-count">{{ grouped_issues_json|length }} shown</span>)</h3>
+    </div>
+    <div class="filter-row">
+      <select id="filter-severity" data-month="{{ month }}">
+        <option value="ALL">All Severities</option>
+        <option value="ERROR">ERROR only</option>
+        <option value="WARNING">WARNING only</option>
+      </select>
+      <select id="filter-brand">
+        <option value="ALL">All Brands</option>
+        {% for b in brands %}
+          <option value="{{ b.name }}">{{ b.name }}</option>
+        {% endfor %}
+      </select>
+      <input type="date" id="filter-date" title="Filter by date">
+      <button class="btn btn-sm" onclick="document.getElementById('filter-severity').value='ALL';document.getElementById('filter-brand').value='ALL';document.getElementById('filter-date').value='';applyIssuesFilters('{{ month }}')">Reset</button>
+    </div>
+  </div>
+  <div id="issues-list" class="issue-list"></div>
+</div>
+<script>
+  window.CURRENT_ISSUES = {{ grouped_issues_json|tojson }};
+  document.addEventListener("DOMContentLoaded", () => {
+    renderIssuesList(window.CURRENT_ISSUES, "{{ month }}");
+  });
+</script>
+{% endmacro %}

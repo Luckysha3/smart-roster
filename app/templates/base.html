@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Smart Roster{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+      <a class="brand-title" href="{{ url_for('main.company_view', month=month) }}">
+        <span>Smart Roster</span>
+      </a>
+      <nav class="nav-links">
+        <a href="{{ url_for('main.company_view', month=month) }}" class="{{ 'active' if active_tab == 'company' else '' }}">Company</a>
+        <a href="{{ url_for('main.pod_view', month=month) }}" class="{{ 'active' if active_tab == 'pod' else '' }}">Pods</a>
+        <a href="{{ url_for('main.brand_view', month=month) }}" class="{{ 'active' if active_tab == 'brand' else '' }}">Brands</a>
+        <a href="{{ url_for('main.process_view', month=month) }}" class="{{ 'active' if active_tab == 'process' else '' }}">Processes</a>
+        <a href="{{ url_for('main.employee_view', month=month) }}" class="{{ 'active' if active_tab == 'employee' else '' }}">Employees</a>
+        <a href="{{ url_for('main.admin_view', month=month) }}" class="{{ 'active' if active_tab == 'admin' else '' }}">Admin &amp; Rules</a>
+      </nav>
+    </div>
+
+    <div class="controls-bar">
+      <label style="font-size:12px;color:#cbd5e1;">Month:</label>
+      <input type="month" value="{{ month }}" onchange="changeMonth(this.value)" style="padding:4px 8px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;">
+      {% if version is defined %}
+        <span class="badge {{ 'badge-published' if version.status == 'published' else 'badge-draft' }}">{{ version.status|upper }}</span>
+        <button class="btn btn-sm btn-primary" onclick="generateRoster('{{ month }}', true)" title="Re-plans only unlocked cells">Regenerate Unlocked</button>
+        <button class="btn btn-sm" onclick="generateRoster('{{ month }}', false)" title="Clears locks and rebuilds full month">Full Rebuild</button>
+        <button class="btn btn-sm {{ 'btn-success' if version.status != 'published' else '' }}" onclick="togglePublish('{{ month }}', '{{ version.status }}')">
+          {{ 'Unpublish' if version.status == 'published' else 'Publish' }}
+        </button>
+        <a class="btn btn-sm" href="{{ url_for('main.export_csv', month=month) }}">Export CSV</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for cat, msg in messages %}
+          <div class="flash-banner flash-{{ 'error' if cat == 'error' else 'success' }}">{{ msg }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div id="diff-banner" class="diff-banner hidden"></div>
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Cell Editor Modal -->
+  <div id="cell-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeCellModal()">
+    <div class="modal-card" style="max-width:460px;">
+      <div class="modal-header">
+        <h3 style="margin:0;">Edit Roster Cell</h3>
+        <button class="btn btn-sm" onclick="closeCellModal()">Close</button>
+      </div>
+      <input type="hidden" id="cell-emp-id">
+      <input type="hidden" id="cell-date">
+      <p style="margin:0 0 6px;"><strong>Employee:</strong> <span id="cell-emp-name"></span></p>
+      <p style="margin:0 0 6px;"><strong>Date:</strong> <span id="cell-date-label"></span></p>
+      <p style="margin:0 0 12px;font-size:12px;color:#475569;"><strong>Assigned Processes:</strong> <span id="cell-processes"></span></p>
+
+      <div class="form-field" style="margin-bottom:12px;">
+        <label for="cell-status">Status</label>
+        <select id="cell-status">
+          <option value="WORKING">WORKING (Scheduled Shift)</option>
+          <option value="WEEKLY_OFF">WEEKLY_OFF (Weekly Rest Day)</option>
+          <option value="HOLIDAY_OFF">HOLIDAY_OFF (Public Holiday Off)</option>
+          <option value="LEAVE">LEAVE (Leave)</option>
+          <option value="COMP_OFF">COMP_OFF (Comp-Off)</option>
+        </select>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:16px;font-size:13px;">
+        <input type="checkbox" id="cell-locked" checked style="width:auto;">
+        Lock cell (preserve on "Regenerate Unlocked")
+      </label>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn" onclick="closeCellModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveCellEdit('{{ month }}')">Save &amp; Re-validate</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backup Suggestion Modal -->
+  <div id="backup-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeBackupModal()">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="backup-modal-title" style="margin:0;">Backup Candidates</h3>
+        <button class="btn btn-sm" onclick="closeBackupModal()">Close</button>
+      </div>
+      <div id="backup-modal-body"></div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

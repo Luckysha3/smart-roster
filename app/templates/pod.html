@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_macros.html" import kpi_strip, roster_grid, issues_panel %}
+
+{% block title %}Pod View · {{ month }}{% endblock %}
+
+{% block content %}
+  {{ kpi_strip(problem, error_count, warning_count, pref_warnings, problem.processes|length, raw_error_count=raw_error_count) }}
+
+  {% set current_pod = pods_by_id.get(selected_pod_id) %}
+  {% set pod_emps = problem.employees|selectattr('active')|selectattr('pod_id', 'equalto', selected_pod_id)|list %}
+  {% set lead_emp = (problem.employees|selectattr('id', 'equalto', current_pod.lead_employee_id)|first) if current_pod and current_pod.lead_employee_id else None %}
+
+  <div class="panel">
+    <div class="panel-header">
+      <div>
+        <h2>Pod View: {{ current_pod.name if current_pod else 'All Pods' }}</h2>
+        <div style="font-size:13px;color:#475569;margin-top:2px;">
+          Pod Lead: <strong>{{ lead_emp.name if lead_emp else 'Unassigned' }}</strong>
+          · Members: <strong>{{ pod_emps|length }}</strong>
+        </div>
+      </div>
+      <form method="get" action="{{ url_for('main.pod_view') }}" class="filter-row">
+        <input type="hidden" name="month" value="{{ month }}">
+        <label style="font-size:12px;font-weight:600;">Select Pod:</label>
+        <select name="pod_id" onchange="this.form.submit()">
+          {% for pod in problem.pods %}
+            {% set p_lead = (problem.employees|selectattr('id', 'equalto', pod.lead_employee_id)|first) if pod.lead_employee_id else None %}
+            <option value="{{ pod.id }}" {{ 'selected' if pod.id == selected_pod_id else '' }}>
+              {{ pod.name }} (Lead: {{ p_lead.name if p_lead else 'None' }})
+            </option>
+          {% endfor %}
+        </select>
+      </form>
+    </div>
+
+    {{ roster_grid(pod_emps, dates, entry_map, holiday_map, date_error_cols, cell_error_dates, emp_stats, pods_by_id) }}
+  </div>
+
+  {{ issues_panel(grouped_issues_json, problem.brands, month) }}
+{% endblock %}
