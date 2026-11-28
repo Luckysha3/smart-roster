@@ -2,7 +2,7 @@
 
 A constraint-aware monthly roster planning, validation, and conflict-resolution system for CX/operations teams managing 35+ employees across multiple D2C brands, processes, and pods.
 
-- **Live URL:** `[ADD YOUR RENDER DEPLOYED URL HERE]`
+- **Live URL:** `https://smart-roster-0ph5.onrender.com`
 
 ---
 
